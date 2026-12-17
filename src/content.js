@@ -342,6 +342,12 @@
           updateButtons();
         }
         break;
+      case 'retry': {
+        const sec = Math.round(m.wait / 1000);
+        const why = m.status === 429 ? 'Bị giới hạn tốc độ (429)' : `Lỗi ${m.status ? 'HTTP ' + m.status : 'mạng'}`;
+        setStatus(`${why} — tự thử lại sau ${sec}s… (${st.done}/${st.chunks.length} đoạn)`, true);
+        break;
+      }
       case 'done':
         setStatus(`Đã dịch xong ✓ (${st.flat.length} câu)`);
         break;

@@ -40,7 +40,17 @@ async function readJson(r) {
       const j = JSON.parse(text);
       msg = j.error?.message || j.message || (Array.isArray(j) && j[0]?.error?.message) || text;
     } catch {}
-    throw new ApiError(r.status, `HTTP ${r.status}: ${String(msg).slice(0, 300)}`, r.headers.get('retry-after'));
+    // Gemini trả thời gian chờ trong body ("retryDelay": "37s" hoặc "Please retry in 37.2s")
+    const m = text.match(/"retryDelay"\s*:\s*"([\d.]+)s"/) || text.match(/retry in ([\d.]+)\s*s/i);
+    const retryAfter = r.headers.get('retry-after') || (m && m[1]);
+    const err = new ApiError(r.status, `HTTP ${r.status}: ${String(msg).slice(0, 300)}`, retryAfter);
+    if (r.status === 429 && /per ?day|PerDay|daily|RPD/i.test(text)) {
+      err.fatal = true;
+      err.message =
+        'Đã hết lượt miễn phí trong ngày của model này (reset khoảng 15h giờ VN). ' +
+        'Phần đã dịch vẫn được lưu; mai bấm "Dịch tiếp", hoặc đổi model/API key khác.';
+    }
+    throw err;
   }
   return JSON.parse(text);
 }
@@ -99,7 +109,7 @@ async function callLLM(s, system, user, signal) {
   }
 }
 
-async function withRetry(fn, signal, tries = 5) {
+async function withRetry(fn, signal, onRetry, tries = 6) {
   let last;
   for (let k = 0; k < tries; k++) {
     try {
@@ -109,18 +119,19 @@ async function withRetry(fn, signal, tries = 5) {
       last = e;
       if (e.fatal) throw e;
       const ra = Number(e.retryAfter);
-      const wait = Number.isFinite(ra) && ra > 0 ? ra * 1000 : Math.min(60000, 3000 * 2 ** k);
+      const wait = Number.isFinite(ra) && ra > 0 ? ra * 1000 + 500 : Math.min(60000, 4000 * 2 ** k);
+      onRetry?.(e, wait);
       await sleep(wait + Math.random() * 500, signal);
     }
   }
   throw last;
 }
 
-async function translateLines(settings, ctx, signal) {
+async function translateLines(settings, ctx, signal, onRetry) {
   const { system, user } = Y.buildPrompt(settings, ctx);
   let fallback = null;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const text = await withRetry(() => callLLM(settings, system, user, signal), signal);
+    const text = await withRetry(() => callLLM(settings, system, user, signal), signal, onRetry);
     const j = Y.parseLLMJson(text);
     const res = j && Y.normalizeGroups(ctx.cues, j.groups, settings.maxMerge);
     if (res && !res.suspicious) return { items: res.items, terms: j.terms || {} };
@@ -229,7 +240,8 @@ class Job {
     const { items, terms } = await translateLines(
       this.settings,
       { title: this.title, cues, lines: cues.map((c) => c.text), prev, next, terms: this.cache.terms },
-      this.ctrl.signal
+      this.ctrl.signal,
+      (e, wait) => this.post({ type: 'retry', idx, wait, status: e.status || 0, message: e.message })
     );
     if (this.ctrl.signal.aborted) return;
     this.cache.chunks[idx] = items;

@@ -112,5 +112,25 @@ const chunks = Y.chunkCues(cues, 40).map(c=>cues.slice(c.start,c.end));
   port._m({type:'open', key:'tr:vid2:k', videoId:'vid2', title:'T', chunks}); await new Promise(r=>setTimeout(r,30));
   port._m({type:'start', priority:0}); await new Promise(r=>setTimeout(r,30));
   assert.ok(posted.some(m=>m.type==='error' && m.fatal));
+  // hết quota ngày -> lỗi fatal, dừng hàng đợi, báo retry trước đó không xảy ra
+  store.settings.apiKey='k'; posted.length=0;
+  ctx.fetch = async () => ({ ok:false, status:429, headers:{get:()=>null},
+    text: async()=> '[{"error":{"code":429,"message":"Quota exceeded for metric generate_content_free_tier_requests","details":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"},{"retryDelay":"12s"}]}}]' });
+  port._m({type:'open', key:'tr:vid3:k', videoId:'vid3', title:'T', chunks}); await new Promise(r=>setTimeout(r,30));
+  port._m({type:'start', priority:0}); await new Promise(r=>setTimeout(r,50));
+  const fe = posted.find(m=>m.type==='error');
+  assert.ok(fe && fe.fatal && /hết lượt miễn phí/.test(fe.message), 'daily quota is fatal');
+  assert.ok(!posted.some(m=>m.type==='retry'));
+  // 429 theo phút -> báo retry với thời gian chờ lấy từ body
+  posted.length=0; let n429 = 0;
+  ctx.fetch = async (u, o) => n429++ === 0
+    ? { ok:false, status:429, headers:{get:()=>null}, text: async()=> '{"error":{"message":"Please retry in 0.05s"}}' }
+    : fakeModel(u, o);
+  port._m({type:'open', key:'tr:vid4:k', videoId:'vid4', title:'T', chunks: chunks.slice(0,1)}); await new Promise(r=>setTimeout(r,30));
+  port._m({type:'start', priority:0});
+  for (let i=0;i<60 && !posted.some(m=>m.type==='done');i++) await new Promise(r=>setTimeout(r,50));
+  const rt = posted.find(m=>m.type==='retry');
+  assert.ok(rt && rt.status===429 && rt.wait < 1000, 'retry reported with body delay');
+  assert.ok(posted.some(m=>m.type==='done'));
   console.log('background pipeline passed; model calls =', calls);
 })().catch(e=>{console.error(e); process.exit(1);});
