@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <title>YT Vietsub — Cài đặt</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main>
+    <header>
+      <img src="../icons/48.png" alt="" width="36" height="36">
+      <div>
+        <h1>YT Vietsub</h1>
+        <p class="muted">Dịch phụ đề YouTube sang tiếng Việt bằng LLM, giữ đúng thuật ngữ chuyên ngành.</p>
+      </div>
+    </header>
+
+    <section>
+      <h2>1. Kết nối model</h2>
+      <div class="grid">
+        <label>Nhà cung cấp
+          <select id="preset"></select>
+        </label>
+        <label>Kiểu API
+          <select id="api">
+            <option value="openai">OpenAI-compatible (/chat/completions)</option>
+            <option value="anthropic">Anthropic (/messages)</option>
+          </select>
+        </label>
+        <label class="wide">Base URL
+          <input id="baseUrl" type="url" spellcheck="false">
+        </label>
+        <label class="wide">API key <a id="keyLink" target="_blank" rel="noopener">lấy key ở đây ↗</a>
+          <div class="row">
+            <input id="apiKey" type="password" spellcheck="false" autocomplete="off" placeholder="Dán API key">
+            <button type="button" id="toggleKey" class="ghost">Hiện</button>
+          </div>
+        </label>
+        <label class="wide">Model
+          <div class="row">
+            <input id="model" list="models" spellcheck="false" placeholder="vd. gemini-flash-latest">
+            <datalist id="models"></datalist>
+            <button type="button" id="listModels" class="ghost">Tải danh sách model</button>
+          </div>
+        </label>
+        <label>Mức suy luận (reasoning_effort)
+          <select id="reasoningEffort">
+            <option value="">Mặc định của model (không gửi)</option>
+            <option value="none">none</option>
+            <option value="minimal">minimal</option>
+            <option value="low">low — nhanh, đủ cho dịch</option>
+            <option value="medium">medium</option>
+            <option value="high">high</option>
+          </select>
+        </label>
+        <label>Temperature (để trống = mặc định)
+          <input id="temperature" type="number" step="0.1" min="0" max="2" placeholder="trống">
+        </label>
+        <label class="check wide"><input id="jsonMode" type="checkbox"> Bật JSON mode (tự tắt nếu model không hỗ trợ)</label>
+      </div>
+      <div class="actions">
+        <button type="button" id="test" class="ghost">Kiểm tra kết nối</button>
+        <span id="testResult" class="muted"></span>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Ngữ cảnh &amp; thuật ngữ</h2>
+      <label>Ngữ cảnh khóa học (giúp model dịch đúng chuyên ngành)
+        <textarea id="courseContext" rows="3"></textarea>
+      </label>
+      <label><span>Bảng thuật ngữ — mỗi dòng dạng <code>English = tiếng Việt</code> (muốn giữ nguyên tiếng Anh thì ghi lại y hệt)</span>
+        <textarea id="glossary" rows="12" spellcheck="false"></textarea>
+      </label>
+      <div class="actions"><button type="button" id="resetGlossary" class="ghost">Khôi phục bảng thuật ngữ mặc định</button></div>
+      <label>Yêu cầu thêm cho người dịch (tùy chọn)
+        <textarea id="extraInstructions" rows="2" placeholder="vd. Xưng 'chúng ta'; giữ nguyên tên biến trong code."></textarea>
+      </label>
+      <div class="grid">
+        <label>Tự động dịch khi tiêu đề video chứa (phân cách bằng dấu phẩy)
+          <input id="autoKeywords" placeholder="CS329Z, Stanford">
+        </label>
+        <label>Ngôn ngữ phụ đề gốc ưu tiên
+          <input id="sourceLang" placeholder="en">
+        </label>
+        <label>Số dòng mỗi lần gửi
+          <input id="chunkSize" type="number" min="10" max="120">
+        </label>
+        <label>Số request song song
+          <input id="concurrency" type="number" min="1" max="6">
+        </label>
+        <label>Gộp tối đa bao nhiêu dòng gốc thành 1 câu
+          <input id="maxMerge" type="number" min="1" max="8">
+        </label>
+      </div>
+      <p class="muted small">Gói miễn phí thường giới hạn số request/phút: nếu hay gặp lỗi 429 thì giảm “song song” xuống 1–2.</p>
+    </section>
+
+    <section>
+      <h2>3. Hiển thị</h2>
+      <div class="grid">
+        <label class="check"><input id="showOverlay" type="checkbox"> Hiện phụ đề tiếng Việt trên video</label>
+        <label class="check"><input id="hideNative" type="checkbox"> Ẩn phụ đề gốc của YouTube</label>
+        <label class="check"><input id="bilingual" type="checkbox"> Song ngữ (thêm câu tiếng Anh)</label>
+        <label>Vị trí câu tiếng Anh
+          <select id="enPosition"><option value="below">Dưới câu tiếng Việt</option><option value="above">Trên câu tiếng Việt</option></select>
+        </label>
+        <label>Cỡ chữ <output id="fontScaleOut"></output>
+          <input id="fontScale" type="range" min="0.6" max="2.2" step="0.1">
+        </label>
+        <label>Độ đậm nền <output id="bgOpacityOut"></output>
+          <input id="bgOpacity" type="range" min="0" max="1" step="0.05">
+        </label>
+      </div>
+      <p class="muted small">Trên video: kéo khung phụ đề để đổi vị trí; rê chuột vào để xem câu gốc. Phím tắt: <kbd>Alt</kbd>+<kbd>V</kbd> bật/tắt phụ đề, <kbd>Alt</kbd>+<kbd>B</kbd> bật/tắt song ngữ.</p>
+    </section>
+
+    <section>
+      <h2>Bộ nhớ đệm</h2>
+      <div class="actions">
+        <span id="cacheInfo" class="muted"></span>
+        <button type="button" id="clearAll" class="ghost danger">Xóa tất cả bản dịch đã lưu</button>
+      </div>
+    </section>
+
+    <footer>
+      <button type="button" id="save" class="primary">Lưu cài đặt</button>
+      <span id="saveResult" class="muted"></span>
+    </footer>
+  </main>
+  <script src="../src/core.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>
