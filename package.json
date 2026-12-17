@@ -1,0 +1,10 @@
+{
+  "name": "yt-vietsub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chrome extension dịch phụ đề YouTube sang tiếng Việt bằng LLM",
+  "scripts": {
+    "test": "node tests/test.js",
+    "zip": "zip -qr yt-vietsub.zip manifest.json icons src options README.md"
+  }
+}
