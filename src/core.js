@@ -114,6 +114,7 @@
     concurrency: 2,
     maxMerge: 4,
     autoKeywords: 'CS329Z',
+    explain: true, // nhờ model viết thêm giải thích cho câu có thuật ngữ/khái niệm
     sourceLang: 'en',
     // Hiển thị
     showOverlay: true,
@@ -123,6 +124,8 @@
     bgOpacity: 0.72,
     overlayBottom: 9,
     hideNative: true,
+    showNotes: true, // hiện phần giải thích trong panel
+    notesOnVideo: false, // hiện giải thích ngay trên video
     panelCollapsed: false,
   };
 
@@ -330,10 +333,15 @@
       '6. Keep subtitles concise so they can be read at speaking speed.',
       '7. Every line id must appear exactly once, in order, and the ids in a group must be consecutive.',
       '8. "terms": up to 10 important technical terms you rendered in this batch, as {"English": "Vietnamese rendering"}, to keep later batches consistent.',
-      settings.extraInstructions ? `9. Extra instructions from the user: ${settings.extraInstructions}` : '',
+      settings.explain
+        ? '9. "note" (optional, Vietnamese, 1-2 short sentences): add it ONLY to groups that mention a technical concept, paper, system, benchmark, person or implicit background a Vietnamese IT student may not know. Explain what it is or why it matters, concretely. Do not restate the sentence. Most groups have no note. If you fixed a misheard term, say so briefly.'
+        : '',
+      settings.extraInstructions ? `10. Extra instructions from the user: ${settings.extraInstructions}` : '',
       '',
       'Return ONLY a JSON object, no markdown:',
-      '{"groups":[{"ids":[1,2],"vi":"..."},{"ids":[3],"vi":"..."}],"terms":{"tool call":"lời gọi công cụ (tool call)"}}',
+      settings.explain
+        ? '{"groups":[{"ids":[1,2],"vi":"...","note":"..."},{"ids":[3],"vi":"..."}],"terms":{"tool call":"lời gọi công cụ (tool call)"}}'
+        : '{"groups":[{"ids":[1,2],"vi":"..."},{"ids":[3],"vi":"..."}],"terms":{"tool call":"lời gọi công cụ (tool call)"}}',
     ]
       .filter((l) => l !== '')
       .join('\n');
@@ -401,6 +409,7 @@
   function normalizeGroups(cues, groups, maxMerge) {
     const n = cues.length;
     const starts = new Map();
+    const notes = new Map();
     for (const g of Array.isArray(groups) ? groups : []) {
       if (!g) continue;
       const raw = Array.isArray(g.ids) ? g.ids : g.id != null ? [g.id] : [];
@@ -408,6 +417,8 @@
       if (!ids.length) continue;
       const st = Math.min(...ids);
       const vi = String(g.vi ?? g.text ?? '').trim();
+      const note = typeof g.note === 'string' ? g.note.trim() : '';
+      if (note) notes.set(st, notes.has(st) ? notes.get(st) + ' ' + note : note);
       starts.set(st, starts.has(st) ? (starts.get(st) + ' ' + vi).trim() : vi);
     }
     if (!starts.size) return null;
@@ -415,6 +426,10 @@
     if (keys[0] !== 1) {
       starts.set(1, starts.get(keys[0]));
       starts.delete(keys[0]);
+      if (notes.has(keys[0])) {
+        notes.set(1, notes.get(keys[0]));
+        notes.delete(keys[0]);
+      }
       keys = [...starts.keys()].sort((a, b) => a - b);
     }
     const spans = [];
@@ -422,14 +437,15 @@
       const from = k - 1;
       const to = (i + 1 < keys.length ? keys[i + 1] - 1 : n) - 1;
       const vi = starts.get(k);
-      spans.push(...(splitLong(cues, from, to, vi) || [{ from, to, vi }]));
+      const parts = splitLong(cues, from, to, vi) || [{ from, to, vi }];
+      if (notes.has(k)) parts[0].note = notes.get(k); // giải thích gắn vào phần đầu
+      spans.push(...parts);
     });
-    const items = spans.map(({ from, to, vi }) => ({
-      s: cues[from].s,
-      e: cues[to].e,
-      en: cues.slice(from, to + 1).map((c) => c.text).join(' '),
-      vi,
-    }));
+    const items = spans.map(({ from, to, vi, note }) => {
+      const it = { s: cues[from].s, e: cues[to].e, en: cues.slice(from, to + 1).map((c) => c.text).join(' '), vi };
+      if (note) it.note = note;
+      return it;
+    });
     const limit = Math.max(1, Number(maxMerge) || 4) * 2;
     const suspicious = keys.length < Math.ceil(n / limit) || items.some((it) => !it.vi);
     return { items, suspicious };
@@ -495,16 +511,27 @@
         e: num(x.e ?? x.end ?? x.endTime),
         vi: String(x.vi ?? x.translation ?? x.text ?? '').trim(),
         en: String(x.en ?? x.source ?? x.original ?? '').trim(),
+        note: String(x.note ?? x.explain ?? x.explanation ?? '').trim(),
       }));
     } else {
       items = parseSubtitleBlocks(t).map((b) => {
+        // dòng bắt đầu bằng "💡" hoặc "Giải thích:"/"Note:" là phần giải thích
+        const NOTE = /^(?:💡|(?:giải thích|ghi chú|note)\s*:)\s*/i;
+        const note = b.lines.filter((l) => NOTE.test(l)).map((l) => l.replace(NOTE, '')).join(' ');
+        const lines = b.lines.filter((l) => !NOTE.test(l));
         // dòng đầu tiên không có dấu tiếng Việt (sau ít nhất 1 dòng) coi như bắt đầu phần tiếng Anh
-        let k = b.lines.findIndex((l, i) => i > 0 && /[a-z]/i.test(l) && !VI_CHARS.test(l));
-        if (k < 0 || !b.lines.slice(0, k).some((l) => VI_CHARS.test(l))) k = b.lines.length;
-        return { s: b.s, e: b.e, vi: b.lines.slice(0, k).join(' '), en: b.lines.slice(k).join(' ') };
+        let k = lines.findIndex((l, i) => i > 0 && /[a-z]/i.test(l) && !VI_CHARS.test(l));
+        if (k < 0 || !lines.slice(0, k).some((l) => VI_CHARS.test(l))) k = lines.length;
+        return { s: b.s, e: b.e, vi: lines.slice(0, k).join(' '), en: lines.slice(k).join(' '), note };
       });
     }
-    items = items.filter((x) => Number.isFinite(x.s) && x.vi).sort((a, b) => a.s - b.s);
+    items = items
+      .filter((x) => Number.isFinite(x.s) && x.vi)
+      .map((x) => {
+        if (!x.note) delete x.note;
+        return x;
+      })
+      .sort((a, b) => a.s - b.s);
     for (let i = 0; i < items.length; i++) {
       if (!Number.isFinite(items[i].e) || items[i].e <= items[i].s) {
         const nx = items[i + 1];

@@ -70,6 +70,13 @@ assert.strictEqual(Y.attachEnglish([{s:0,e:4,vi:'x',en:''}],[{s:0,e:2,text:'a'},
 assert.strictEqual(Y.extractVideoId('CS329Z Lecture 3 [dQw4w9WgXcQ].vi.srt'), 'dQw4w9WgXcQ');
 assert.strictEqual(Y.extractVideoId('dQw4w9WgXcQ.vi.srt'), 'dQw4w9WgXcQ');
 assert.strictEqual(Y.extractVideoId('Engineering.srt'), null);
+// giải thích (note)
+n = Y.normalizeGroups(cues.slice(0,3), [{ids:[1,2],vi:'A',note:'Giải thích A'},{ids:[3],vi:'B'}], 4);
+assert.strictEqual(n.items[0].note, 'Giải thích A'); assert.ok(!('note' in n.items[1]));
+assert.strictEqual(Y.importItems('1\n00:00:01,000 --> 00:00:02,000\nCâu tiếng Việt.\nEnglish line.\n💡 Giải thích ngắn.\n')[0].note, 'Giải thích ngắn.');
+assert.strictEqual(Y.importItems(JSON.stringify([{start:1,end:2,vi:'Một',note:'N'}]))[0].note, 'N');
+assert.ok(Y.buildPrompt({...Y.DEFAULT_SETTINGS, explain:true},{lines:['a']}).system.includes('"note"'));
+assert.ok(!Y.buildPrompt({...Y.DEFAULT_SETTINGS, explain:false},{lines:['a']}).system.includes('"note"'));
 console.log('core tests passed');
 
 // ---- background pipeline with stubbed chrome + fetch ----
