@@ -32,6 +32,29 @@ Extension Chrome dịch phụ đề YouTube sang tiếng Việt bằng LLM. Nó 
 
 Edge, Brave, Cốc Cốc và Arc cũng dùng được, vì đều chạy trên Chromium bản 111 trở lên.
 
+## Cập nhật tự động
+
+Extension cài bằng **Load unpacked** đọc file thẳng từ thư mục trên máy. Cứ mỗi phút extension kiểm tra file của chính nó. Thấy file đổi (vừa `git pull`), nó tự nạp lại và thay bản mới vào các tab YouTube đang mở. Bạn không phải bấm ↻ trong `chrome://extensions` nữa.
+
+**Thiết lập một lần:** biến thư mục Chrome đang dùng thành bản clone của repo. Giữ nguyên đường dẫn thì API key, cài đặt và bản dịch đã lưu vẫn còn. Chạy trong PowerShell:
+
+```powershell
+cd "$HOME\Downloads\yt-vietsub\yt-vietsub"   # thư mục bạn đã chọn khi Load unpacked
+git init -b main
+git remote add origin https://github.com/dungvuColder/ytb-translate-extension.git
+git fetch origin
+git reset --hard origin/main
+git branch --set-upstream-to=origin/main main
+```
+
+Sau đó vào `chrome://extensions`, bấm ↻ **một lần cuối**.
+
+**Từ đó trở đi**, chọn một trong hai cách:
+- Bấm đúp `scripts\update.bat` mỗi khi muốn cập nhật.
+- Bấm đúp `scripts\enable-autoupdate.bat` một lần. Từ đó mỗi lần đăng nhập Windows, máy tự chạy `git pull` ẩn. Muốn tắt thì chạy `scripts\disable-autoupdate.bat`.
+
+Nếu một tab YouTube vẫn hiện "Extension vừa được cập nhật — tải lại trang (F5)…", bấm F5 tab đó.
+
 ## Dịch trước bằng script riêng rồi nạp vào (không tốn API của extension)
 
 Cách này hợp khi bạn muốn dịch cả khóa bằng script, chatbot hay model của riêng mình, rồi chỉ dùng extension để xem.
@@ -82,6 +105,7 @@ src/content.css
 src/core.js        parse json3/xml/srt/vtt, chia đoạn, prompt, gộp nhóm câu, xuất srt
 src/background.js  gọi LLM (OpenAI-compatible / Anthropic), hàng đợi song song, retry 429, cache
 options/           trang cài đặt
+scripts/           update.bat, enable-autoupdate.bat, disable-autoupdate.bat (Windows)
 ```
 
 ## Mẹo
@@ -97,4 +121,4 @@ npm test     # test phần parse/chia đoạn/gộp câu và pipeline dịch v�
 npm run zip  # đóng gói để chia sẻ
 ```
 
-Sau khi sửa code: vào `chrome://extensions`, bấm ↻ ở extension, rồi tải lại tab YouTube.
+Sau khi sửa code, extension tự nạp lại trong vòng 1 phút (xem mục Cập nhật tự động).
