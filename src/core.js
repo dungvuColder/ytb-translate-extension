@@ -444,6 +444,102 @@
       .join('\n');
   }
 
+  /* ---------------- nạp bản dịch có sẵn ---------------- */
+
+  const VI_CHARS = /[ăâđêôơưàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ]/i;
+
+  /** SRT/VTT -> [{s, e, lines}] giữ nguyên từng dòng (để tách câu Việt / Anh). */
+  function parseSubtitleBlocks(text) {
+    const out = [];
+    for (const block of String(text).replace(/^\uFEFF/, '').replace(/\r/g, '').split(/\n\s*\n/)) {
+      const lines = block.split('\n');
+      const k = lines.findIndex((l) => l.includes('-->'));
+      if (k < 0) continue;
+      const [a, b] = lines[k].split('-->');
+      const s = parseTs(a);
+      const e = parseTs((b || '').trim().split(/\s+/)[0]);
+      const body = lines
+        .slice(k + 1)
+        .map((l) => decodeEntities(l.replace(/<[^>]+>/g, '').replace(/\{\\[^}]*\}/g, '')).trim())
+        .filter(Boolean);
+      if (Number.isFinite(s) && body.length) out.push({ s, e: Number.isFinite(e) ? e : s + 2, lines: body });
+    }
+    return out.sort((x, y) => x.s - y.s);
+  }
+
+  function num(x) {
+    if (typeof x === 'number') return x;
+    if (typeof x === 'string') return /:/.test(x) ? parseTs(x) : Number(x);
+    return NaN;
+  }
+
+  /**
+   * Đọc bản dịch do người dùng tự tạo:
+   *  - SRT/VTT chỉ có tiếng Việt, hoặc song ngữ (dòng Việt trước, dòng Anh sau — như file "song ngữ" extension xuất ra)
+   *  - JSON: [{s|start, e|end, vi, en?}] hoặc {items: [...]}; thời gian là giây hoặc "hh:mm:ss,mmm"
+   * Trả về [{s, e, vi, en}] đã sắp xếp.
+   */
+  function importItems(text) {
+    const t = String(text || '').replace(/^\uFEFF/, '').trim();
+    let items = [];
+    if (t.startsWith('{') || t.startsWith('[')) {
+      let j;
+      try {
+        j = JSON.parse(t);
+      } catch {
+        return [];
+      }
+      const arr = Array.isArray(j) ? j : j.items || j.segments || j.subtitles || [];
+      items = arr.map((x) => ({
+        s: num(x.s ?? x.start ?? x.startTime),
+        e: num(x.e ?? x.end ?? x.endTime),
+        vi: String(x.vi ?? x.translation ?? x.text ?? '').trim(),
+        en: String(x.en ?? x.source ?? x.original ?? '').trim(),
+      }));
+    } else {
+      items = parseSubtitleBlocks(t).map((b) => {
+        // dòng đầu tiên không có dấu tiếng Việt (sau ít nhất 1 dòng) coi như bắt đầu phần tiếng Anh
+        let k = b.lines.findIndex((l, i) => i > 0 && /[a-z]/i.test(l) && !VI_CHARS.test(l));
+        if (k < 0 || !b.lines.slice(0, k).some((l) => VI_CHARS.test(l))) k = b.lines.length;
+        return { s: b.s, e: b.e, vi: b.lines.slice(0, k).join(' '), en: b.lines.slice(k).join(' ') };
+      });
+    }
+    items = items.filter((x) => Number.isFinite(x.s) && x.vi).sort((a, b) => a.s - b.s);
+    for (let i = 0; i < items.length; i++) {
+      if (!Number.isFinite(items[i].e) || items[i].e <= items[i].s) {
+        const nx = items[i + 1];
+        items[i].e = nx ? nx.s : items[i].s + 3;
+      }
+    }
+    return items;
+  }
+
+  /** Điền câu tiếng Anh từ phụ đề gốc cho các câu chưa có (khớp theo thời gian). */
+  function attachEnglish(items, cues) {
+    if (!cues || !cues.length) return items.map((x) => ({ ...x }));
+    return items.map((it) => {
+      if (it.en) return { ...it };
+      const en = cues
+        .filter((c) => {
+          const mid = (c.s + c.e) / 2;
+          return mid >= it.s - 0.05 && mid < it.e + 0.05;
+        })
+        .map((c) => c.text)
+        .join(' ');
+      return { ...it, en };
+    });
+  }
+
+  /** Lấy video ID từ tên file: "Lecture 3 [dQw4w9WgXcQ].vi.srt", "v=dQw4w9WgXcQ.srt", "dQw4w9WgXcQ.vi.srt". */
+  function extractVideoId(name) {
+    const n = String(name || '');
+    const m = n.match(/\[([A-Za-z0-9_-]{11})\]/) || n.match(/[?&]?v=([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/);
+    if (m) return m[1];
+    // "ID.vi.srt": chỉ nhận khi trông giống ID ngẫu nhiên (có số, -, _ hoặc chữ hoa giữa chừng)
+    const b = n.match(/^([A-Za-z0-9_-]{11})\./);
+    return b && /\d|[-_]|[a-z][A-Z]/.test(b[1]) ? b[1] : null;
+  }
+
   const YTVI = {
     PROMPT_VERSION,
     PRESETS,
@@ -465,6 +561,10 @@
     parseLLMJson,
     normalizeGroups,
     toSrt,
+    parseSubtitleBlocks,
+    importItems,
+    attachEnglish,
+    extractVideoId,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = YTVI;

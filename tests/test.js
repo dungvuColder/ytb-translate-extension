@@ -60,6 +60,16 @@ assert.ok(p.system.includes('CS329Z'));
 const srt = Y.toSrt([{s:1.25,e:3,en:'hi',vi:'chào'}],'bi');
 assert.strictEqual(srt, '1\n00:00:01,250 --> 00:00:03,000\nchào\nhi\n');
 assert.strictEqual(Y.fmtTime(3725), '1:02:05'); assert.strictEqual(Y.fmtTime(65), '1:05');
+// nạp bản dịch có sẵn
+const bi = Y.toSrt([{s:1,e:3,vi:'Agent thực hiện một hành động.',en:'The agent takes an action.'}],'bi');
+assert.deepStrictEqual(Y.importItems(bi), [{s:1,e:3,vi:'Agent thực hiện một hành động.',en:'The agent takes an action.'}]);
+assert.deepStrictEqual(Y.importItems('1\n00:00:01,000 --> 00:00:02,000\nHôm nay ta học agent\nvà tool use\n').map(i=>[i.vi,i.en]), [['Hôm nay ta học agent và tool use','']]);
+assert.deepStrictEqual(Y.importItems(JSON.stringify({items:[{start:'00:00:05,000',text:'Hai'},{start:1,end:2,vi:'Một'}]})).map(i=>[i.s,i.e,i.vi]), [[1,2,'Một'],[5,8,'Hai']]);
+assert.deepStrictEqual(Y.importItems('không phải phụ đề'), []);
+assert.strictEqual(Y.attachEnglish([{s:0,e:4,vi:'x',en:''}],[{s:0,e:2,text:'a'},{s:2,e:4,text:'b'},{s:4,e:6,text:'c'}])[0].en, 'a b');
+assert.strictEqual(Y.extractVideoId('CS329Z Lecture 3 [dQw4w9WgXcQ].vi.srt'), 'dQw4w9WgXcQ');
+assert.strictEqual(Y.extractVideoId('dQw4w9WgXcQ.vi.srt'), 'dQw4w9WgXcQ');
+assert.strictEqual(Y.extractVideoId('Engineering.srt'), null);
 console.log('core tests passed');
 
 // ---- background pipeline with stubbed chrome + fetch ----
