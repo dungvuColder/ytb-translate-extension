@@ -18,7 +18,20 @@ Extension Chrome dịch phụ đề YouTube sang tiếng Việt bằng LLM. Nó 
 - **Dịch dần.** Extension dịch đoạn đang xem trước. Đoạn nào chưa dịch xong thì tạm hiện câu gốc.
 - **Lưu bản dịch.** Bản dịch được lưu lại, nên lần sau mở video thì có ngay và không tốn thêm request.
 - **Xuất `.srt`** (chỉ tiếng Việt hoặc song ngữ), **nạp bản dịch tự làm** (`.srt`/`.vtt`/`.json`, xem bên dưới), và dịch lại đoạn đang xem.
-- **Phím tắt:** `Alt+V` bật/tắt phụ đề, `Alt+B` bật/tắt song ngữ.
+- **Phím tắt:** `Alt+V` bật/tắt phụ đề, `Alt+B` bật/tắt song ngữ, `Alt+N` bật/tắt giải thích.
+
+## Chế độ giải thích 💡
+
+Ngoài bản dịch, extension có thể kèm **giải thích ngắn** cho những câu nhắc tới thuật ngữ, bài báo, hệ thống hay bối cảnh mà sinh viên dễ không biết (ReAct, MCP, Toolformer, reward hacking…).
+
+- **Thẻ 💡 Giải thích** nằm dưới thanh trạng thái của panel, hiện giải thích của câu đang phát. Nếu câu đó không có giải thích, thẻ giữ lại giải thích của vài câu ngay trước để bạn kịp đọc. Bấm vào thẻ để tua lại đúng câu đó.
+- **Trong transcript**, câu có giải thích hiện thêm dòng 💡 bên dưới. Ô tìm kiếm cũng tìm cả trong phần giải thích.
+- **Trên video:** chọn **⋯ → Bật/tắt giải thích trên video** thì giải thích hiện ở góc phải trên.
+- Nút **💡** trên panel (hoặc `Alt+N`) bật/tắt toàn bộ phần giải thích.
+
+**Nguồn giải thích:**
+- **Dịch bằng API:** bật "nhờ model viết thêm giải thích" trong Cài đặt (mặc định đã bật; tốn thêm khoảng 20–30% token). Các đoạn đã dịch từ trước chưa có giải thích: dùng **⋯ → Dịch lại đoạn đang xem**, hoặc xóa bản dịch đã lưu rồi dịch lại.
+- **Nạp từ file:** JSON thêm trường `"note"`; SRT thêm một dòng bắt đầu bằng `💡` hoặc `Giải thích:` trong khối.
 
 ## Cài đặt
 
@@ -73,7 +86,7 @@ Cách này hợp khi bạn muốn dịch cả khóa bằng script, chatbot hay m
 |---|---|
 | `.srt` / `.vtt` chỉ tiếng Việt | câu tiếng Anh được ghép lại tự động từ phụ đề gốc theo thời gian |
 | `.srt` / `.vtt` song ngữ | mỗi khối: các dòng tiếng Việt trước, dòng tiếng Anh sau |
-| `.json` | `[{"start": 12.3, "end": 15.0, "vi": "...", "en": "..."}]`; cũng nhận `s/e`, `text`, thời gian dạng `"00:00:12,300"` |
+| `.json` | `[{"start": 12.3, "end": 15.0, "vi": "...", "en": "...", "note": "giải thích (tùy chọn)"}]`; cũng nhận `s/e`, `text`, thời gian dạng `"00:00:12,300"` |
 
 Đặt tên file có ID video, ví dụ `Lecture 3 [dQw4w9WgXcQ].vi.srt` hoặc `dQw4w9WgXcQ.vi.srt`.
 
