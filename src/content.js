@@ -51,6 +51,8 @@
     capturedWaiters: [],
     key: null,
     trackKey: null,
+    srcCues: [], // phụ đề gốc lấy từ YouTube
+    imported: null, // bản dịch người dùng tự nạp: {name, items, updated}
     query: '',
   };
   const ui = {};
@@ -105,11 +107,24 @@
     applyStyle();
   }
   chrome.storage.onChanged.addListener((ch, area) => {
-    if (area !== 'local' || !ch.settings) return;
-    st.settings = { ...Y.DEFAULT_SETTINGS, ...(ch.settings.newValue || {}) };
-    applyStyle();
-    updateButtons();
+    if (area !== 'local') return;
+    if (ch.settings) {
+      st.settings = { ...Y.DEFAULT_SETTINGS, ...(ch.settings.newValue || {}) };
+      applyStyle();
+      updateButtons();
+    }
+    // bản dịch của video đang xem được nạp/bỏ từ trang Cài đặt
+    const imp = st.videoId && ch['imp:' + st.videoId];
+    if (imp && imp.newValue?.updated !== st.imported?.updated) loadVideo(st.videoId);
   });
+  async function getImported(vid) {
+    try {
+      const k = 'imp:' + vid;
+      return (await chrome.storage.local.get(k))[k] || null;
+    } catch {
+      return null;
+    }
+  }
   function patchSettings(p) {
     Object.assign(st.settings, p);
     applyStyle();
@@ -197,6 +212,8 @@
     st.activeIdx = -1;
     st.done = 0;
     st.translating = false;
+    st.srcCues = [];
+    st.imported = null;
     ensureUI();
     ui.list.replaceChildren();
     showOverlayItem(null);
@@ -211,21 +228,47 @@
       if (info && info.videoId === vid) break;
       await sleep(500);
     }
-    if (!info || info.videoId !== vid) return setStatus('Không đọc được thông tin video — thử tải lại trang (F5).', true);
+    const imp = await getImported(vid);
+    if (token !== st.loadToken) return;
+    const fail = (msg) => (imp ? setImported(imp, []) : setStatus(msg, true));
+    if (!info || info.videoId !== vid) return fail('Không đọc được thông tin video — thử tải lại trang (F5).');
     st.title = info.title || '';
-    if (!info.tracks.length) return setStatus('Video không có phụ đề. Có thể mở file .srt/.vtt trong menu ⋯', true);
+    if (!info.tracks.length) return fail('Video không có phụ đề. Có thể nạp bản dịch có sẵn trong menu ⋯');
 
     const track = pickTrack(info.tracks, st.settings.sourceLang);
     st.track = track;
     setStatus(`Đang tải phụ đề gốc (${track.name})…`);
     const cues = await fetchTrack(track, vid, token);
     if (token !== st.loadToken) return;
-    if (!cues || !cues.length)
-      return setStatus('Không lấy được phụ đề. Bật CC (phím C) rồi chọn "Lấy lại phụ đề" trong menu ⋯', true);
-    setCues(cues, `${track.lang}-${track.kind || 'std'}`);
+    if (!cues || !cues.length) return fail('Không lấy được phụ đề. Bật CC (phím C) rồi chọn "Lấy lại phụ đề" trong menu ⋯');
+    st.trackKey = `${track.lang}-${track.kind || 'std'}`;
+    if (imp) setImported(imp, cues);
+    else setCues(cues, st.trackKey);
+  }
+
+  /** Hiển thị bản dịch người dùng tự nạp — không gọi API. */
+  function setImported(imp, cues) {
+    closePort();
+    st.imported = imp;
+    if (cues && cues.length) st.srcCues = cues;
+    const items = Y.attachEnglish(imp.items, st.srcCues);
+    st.cues = items.map((i) => ({ s: i.s, e: i.e, text: i.en || i.vi }));
+    st.chunks = [];
+    for (let i = 0; i < items.length; i += 100)
+      st.chunks.push({ start: i, end: Math.min(i + 100, items.length), items: items.slice(i, i + 100), state: 'done' });
+    st.done = st.chunks.length;
+    st.translating = false;
+    st.autoPending = false;
+    renderList();
+    applyStyle();
+    setProgress(1);
+    updateButtons();
+    setStatus(`Đang dùng bản dịch đã nạp: ${imp.name} (${items.length} câu) — không gọi API.`);
   }
 
   function setCues(cues, trackKey) {
+    st.imported = null;
+    st.srcCues = cues;
     st.cues = cues;
     st.trackKey = trackKey;
     st.chunks = Y.chunkCues(cues, st.settings.chunkSize).map((c) => ({ ...c, items: null, state: 'idle' }));
@@ -529,13 +572,17 @@
     ui.list = h('div', { class: 'ytvi-list' });
     ui.follow = h('button', { class: 'ytvi-follow', hidden: true, text: '↓ Về câu đang phát' });
     ui.fileInput = h('input', { type: 'file', accept: '.srt,.vtt,.xml,.json', hidden: true });
+    ui.importInput = h('input', { type: 'file', accept: '.srt,.vtt,.json', hidden: true });
     ui.menu = h(
       'div',
       { class: 'ytvi-menu', hidden: true },
       btn('retranslate', 'Dịch lại đoạn đang xem'),
       btn('export-vi', 'Tải .srt tiếng Việt'),
       btn('export-bi', 'Tải .srt song ngữ'),
-      btn('load-file', 'Mở file phụ đề (.srt / .vtt)…'),
+      btn('import', 'Nạp bản dịch có sẵn (.srt / .vtt / .json)…'),
+      btn('export-src', 'Tải phụ đề gốc (.srt) để tự dịch'),
+      btn('remove-import', 'Bỏ bản dịch đã nạp'),
+      btn('load-file', 'Mở file phụ đề gốc (.srt / .vtt)…'),
       btn('reload', 'Lấy lại phụ đề gốc'),
       btn('clear-cache', 'Xóa bản dịch đã lưu của video này'),
       btn('options', 'Cài đặt (API key, thuật ngữ…)')
@@ -565,7 +612,8 @@
       h('div', { class: 'ytvi-status' }, ui.status, h('div', { class: 'ytvi-progress' }, ui.bar)),
       ui.menu,
       h('div', { class: 'ytvi-body' }, ui.search, ui.list, ui.follow),
-      ui.fileInput
+      ui.fileInput,
+      ui.importInput
     );
 
     ui.panel.addEventListener('click', onAction);
@@ -583,6 +631,22 @@
       const k = st.activeIdx;
       st.activeIdx = -1;
       if (k >= 0) setActive(k);
+    });
+    ui.importInput.addEventListener('change', async () => {
+      const f = ui.importInput.files[0];
+      ui.importInput.value = '';
+      if (!f || !st.videoId) return;
+      const items = Y.importItems(await f.text());
+      if (!items.length) return setStatus('Không đọc được bản dịch trong file này (cần .srt/.vtt có mốc thời gian hoặc .json).', true);
+      const other = Y.extractVideoId(f.name);
+      if (other && other !== st.videoId && !confirm(`Tên file có ID video ${other}, khác video đang xem (${st.videoId}). Vẫn nạp cho video này?`)) return;
+      const imp = { name: f.name, items, updated: Date.now() };
+      setImported(imp);
+      try {
+        await chrome.storage.local.set({ ['imp:' + st.videoId]: imp });
+      } catch {
+        setStatus('Không lưu được bản dịch — tải lại trang (F5) rồi thử lại.', true);
+      }
     });
     ui.fileInput.addEventListener('change', async () => {
       const f = ui.fileInput.files[0];
@@ -658,8 +722,9 @@
     if (!ui.panel) return;
     const total = st.chunks.length;
     const s = st.settings;
-    ui.btnTranslate.disabled = !total;
+    ui.btnTranslate.disabled = !total || !!st.imported;
     ui.btnTranslate.textContent = st.translating ? 'Dừng' : total && st.done === total ? 'Đã dịch ✓' : st.done ? 'Dịch tiếp' : 'Dịch';
+    if (st.imported) ui.btnTranslate.textContent = 'Bản đã nạp';
     ui.btnTranslate.classList.toggle('stop', st.translating);
     ui.btnBi.classList.toggle('on', !!s.bilingual);
     ui.btnOverlay.classList.toggle('on', !!s.showOverlay);
@@ -715,6 +780,7 @@
         break;
       case 'retranslate': {
         if (!st.chunks.length) return;
+        if (st.imported) return setStatus('Đang dùng bản dịch đã nạp. Chọn "Bỏ bản dịch đã nạp" để dịch bằng API.');
         const i = chunkIndexAt(video()?.currentTime || 0);
         st.chunks[i].items = null;
         renderChunk(i);
@@ -728,6 +794,23 @@
       case 'export-bi':
         if (!st.flat.length) return;
         download(`${safeName()}.${act === 'export-vi' ? 'vi' : 'vi-en'}.srt`, Y.toSrt(st.flat, act === 'export-vi' ? 'vi' : 'bi'));
+        break;
+      case 'import':
+        ui.importInput.click();
+        break;
+      case 'export-src':
+        if (!st.srcCues.length) return setStatus('Chưa có phụ đề gốc của video này.', true);
+        download(
+          `${safeName()} [${st.videoId}].en.srt`,
+          Y.toSrt(st.srcCues.map((c) => ({ s: c.s, e: c.e, en: c.text, vi: '' })), 'vi')
+        );
+        break;
+      case 'remove-import':
+        if (!st.imported) return setStatus('Video này chưa có bản dịch nạp từ file.');
+        st.imported = null;
+        await chrome.storage.local.remove('imp:' + st.videoId);
+        if (st.srcCues.length) setCues(st.srcCues, st.trackKey || 'src');
+        else loadVideo(st.videoId);
         break;
       case 'load-file':
         ui.fileInput.click();
