@@ -4,6 +4,21 @@
   if (window.top !== window) return;
   const Y = globalThis.YTVI;
 
+  /* Khi extension tự cập nhật, bản mới được nạp vào tab đang mở: bản cũ nhường chỗ và dọn giao diện. */
+  const INSTANCE = Math.random().toString(36).slice(2);
+  let dead = false;
+  function retire() {
+    if (dead) return;
+    dead = true;
+    st.loadToken++;
+    closePort();
+    ui.panel?.remove();
+    ui.overlay?.remove();
+    document.documentElement.classList.remove('ytvi-hide-native');
+  }
+  // Dùng thuộc tính DOM (chung giữa các world) để biết bản nào là mới nhất.
+  document.addEventListener('ytvi-takeover', () => document.documentElement.dataset.ytviInstance !== INSTANCE && retire());
+
   /* ---------------- tiện ích DOM (không dùng innerHTML vì YouTube bật Trusted Types) ---------------- */
   const $ = (sel, root = document) => root.querySelector(sel);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -511,6 +526,7 @@
     }
   }
   function tick() {
+    if (dead) return;
     requestAnimationFrame(tick);
     const v = video();
     if (!v || !st.flat.length || !ui.overlay) return;
@@ -682,7 +698,7 @@
   }
 
   function mount() {
-    if (!ui.panel || !st.videoId) return;
+    if (dead || !ui.panel || !st.videoId) return;
     const p = playerEl();
     if (p && ui.overlay.parentElement !== p) p.append(ui.overlay);
     const sec = $('#secondary-inner') || $('#secondary');
@@ -840,7 +856,7 @@
   document.addEventListener(
     'keydown',
     (e) => {
-      if (!st.videoId || !e.altKey || e.ctrlKey || e.metaKey) return;
+      if (dead || !st.videoId || !e.altKey || e.ctrlKey || e.metaKey) return;
       const t = e.target;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       if (e.code === 'KeyV') patchSettings({ showOverlay: !st.settings.showOverlay });
@@ -857,6 +873,7 @@
     return location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : null;
   }
   function onNav() {
+    if (dead) return;
     const id = currentVideoId();
     if (id === st.videoId) return;
     st.videoId = id;
@@ -872,6 +889,17 @@
       applyStyle();
     }
   }
+
+  document.documentElement.dataset.ytviInstance = INSTANCE;
+  document.dispatchEvent(new Event('ytvi-takeover'));
+  // Bản này bị vô hiệu (extension đã reload) mà chưa có bản mới thay: nhắc tải lại trang
+  const orphanTimer = setInterval(() => {
+    if (dead) return clearInterval(orphanTimer);
+    if (!chrome.runtime?.id) {
+      clearInterval(orphanTimer);
+      setStatus('Extension vừa được cập nhật — tải lại trang (F5) để dùng bản mới.', true);
+    }
+  }, 3000);
 
   loadSettings().then(() => {
     document.addEventListener('yt-navigate-finish', () => setTimeout(onNav, 50));

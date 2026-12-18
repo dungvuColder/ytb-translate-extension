@@ -9,7 +9,61 @@ async function getSettings() {
 
 chrome.runtime.onInstalled.addListener((d) => {
   if (d.reason === 'install') chrome.runtime.openOptionsPage();
+  if (d.reason === 'update') reinjectIntoTabs();
 });
+
+/* ---------------- cập nhật không cần thao tác tay ----------------
+ * Bản cài bằng "Load unpacked" đọc file thẳng từ ổ đĩa. Cứ mỗi phút so dấu vân tay các file
+ * của extension; nếu khác (vừa git pull) thì tự reload, rồi nạp lại script vào các tab YouTube đang mở. */
+const WATCH = [
+  'manifest.json',
+  'src/core.js',
+  'src/inject.js',
+  'src/content.js',
+  'src/content.css',
+  'src/background.js',
+  'options/options.html',
+  'options/options.js',
+  'options/options.css',
+];
+
+async function fingerprint() {
+  const parts = await Promise.all(
+    WATCH.map((f) =>
+      fetch(chrome.runtime.getURL(f), { cache: 'no-store' })
+        .then((r) => (r.ok ? r.text() : ''))
+        .catch(() => '')
+    )
+  );
+  return Y.hash(parts.join('\u0000'));
+}
+
+async function checkFiles() {
+  try {
+    const self = await chrome.management.getSelf();
+    if (self.installType !== 'development') return; // bản từ Chrome Web Store tự cập nhật rồi
+    const fp = await fingerprint();
+    const { fp: old } = await chrome.storage.session.get('fp');
+    if (!old) await chrome.storage.session.set({ fp });
+    else if (old !== fp) chrome.runtime.reload();
+  } catch {}
+}
+
+async function reinjectIntoTabs() {
+  const tabs = await chrome.tabs.query({ url: 'https://www.youtube.com/*' });
+  for (const t of tabs) {
+    try {
+      const target = { tabId: t.id };
+      await chrome.scripting.executeScript({ target, files: ['src/inject.js'], world: 'MAIN' });
+      await chrome.scripting.insertCSS({ target, files: ['src/content.css'] });
+      await chrome.scripting.executeScript({ target, files: ['src/core.js', 'src/content.js'] });
+    } catch {}
+  }
+}
+
+chrome.alarms.get('watch-files').then((a) => a || chrome.alarms.create('watch-files', { periodInMinutes: 1 }));
+chrome.alarms.onAlarm.addListener((a) => a.name === 'watch-files' && checkFiles());
+checkFiles();
 chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
 
 /* ---------------- gọi model ---------------- */

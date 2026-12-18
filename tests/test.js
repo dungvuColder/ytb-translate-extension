@@ -87,13 +87,20 @@ const fakeModel = async (url, opt) => {
 };
 let connectCb, msgCb;
 const port = { name:'ytvi', postMessage: m=>posted.push(m), onMessage:{addListener:f=>port._m=f}, onDisconnect:{addListener:f=>port._d=f} };
+const session = {}; let alarmCb, reloaded = 0; const files = { 'manifest.json': 'v1' };
 const chrome = {
-  storage:{local:{ get: async k => k==null? {...store} : (typeof k==='string'? {[k]:store[k]}: {}), set: async o => Object.assign(store,o), remove: async ks=>ks.forEach(k=>delete store[k]) }},
-  runtime:{ onInstalled:{addListener(){}}, onConnect:{addListener:f=>connectCb=f}, onMessage:{addListener:f=>msgCb=f}, openOptionsPage(){} },
+  storage:{local:{ get: async k => k==null? {...store} : (typeof k==='string'? {[k]:store[k]}: {}), set: async o => Object.assign(store,o), remove: async ks=>ks.forEach(k=>delete store[k]) },
+           session:{ get: async k => ({[k]: session[k]}), set: async o => Object.assign(session,o) }},
+  runtime:{ onInstalled:{addListener(){}}, onConnect:{addListener:f=>connectCb=f}, onMessage:{addListener:f=>msgCb=f}, openOptionsPage(){},
+            getURL: f => 'ext://' + f, reload: () => reloaded++ },
+  management:{ getSelf: async () => ({ installType: 'development' }) },
+  alarms:{ get: async () => null, create(){}, onAlarm:{ addListener: f => alarmCb = f } },
+  tabs:{ query: async () => [] }, scripting:{},
   action:{onClicked:{addListener(){}}},
 };
+const fileFetch = async (u) => ({ ok: true, text: async () => files[u.slice(6)] || '' });
 store.settings = {...Y.DEFAULT_SETTINGS, apiKey:'k', concurrency:2};
-const ctx = { chrome, fetch: fakeModel, console, setTimeout, clearTimeout, DOMException, AbortController, URL, JSON, Promise };
+const ctx = { chrome, fetch: (u, o) => String(u).startsWith('ext://') ? fileFetch(u) : fakeModel(u, o), console, setTimeout, clearTimeout, DOMException, AbortController, URL, JSON, Promise };
 ctx.self = ctx; ctx.globalThis = ctx;
 ctx.importScripts = (f) => vm.runInContext(fs.readFileSync(path.join(SRC, f),'utf8'), ctx);
 vm.createContext(ctx);
@@ -142,5 +149,13 @@ const chunks = Y.chunkCues(cues, 40).map(c=>cues.slice(c.start,c.end));
   const rt = posted.find(m=>m.type==='retry');
   assert.ok(rt && rt.status===429 && rt.wait < 1000, 'retry reported with body delay');
   assert.ok(posted.some(m=>m.type==='done'));
+  // tự reload khi file trên đĩa thay đổi
+  ctx.fetch = (u) => fileFetch(u);
+  assert.ok(session.fp, 'fingerprint stored at startup');
+  await alarmCb({ name: 'watch-files' }); await new Promise(r=>setTimeout(r,20));
+  assert.strictEqual(reloaded, 0, 'no reload when files unchanged');
+  files['src/content.js'] = 'new code';
+  await alarmCb({ name: 'watch-files' }); await new Promise(r=>setTimeout(r,20));
+  assert.strictEqual(reloaded, 1, 'reload after files changed');
   console.log('background pipeline passed; model calls =', calls);
 })().catch(e=>{console.error(e); process.exit(1);});
