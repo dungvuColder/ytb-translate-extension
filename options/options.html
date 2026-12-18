@@ -116,6 +116,15 @@
     </section>
 
     <section>
+      <h2>Nạp bản dịch có sẵn (không tốn API)</h2>
+      <p class="muted">Chọn một hoặc nhiều file <code>.srt</code> / <code>.vtt</code> / <code>.json</code> đã dịch. Tên file phải chứa ID video, ví dụ <code>Lecture 3 [dQw4w9WgXcQ].vi.srt</code> (kiểu tên của yt-dlp) hoặc <code>dQw4w9WgXcQ.vi.srt</code>. Mở video đó trên YouTube là bản dịch tự hiện.</p>
+      <div class="actions">
+        <input id="bulkImport" type="file" accept=".srt,.vtt,.json" multiple>
+      </div>
+      <ul id="importResult" class="result-list"></ul>
+    </section>
+
+    <section>
       <h2>Bộ nhớ đệm</h2>
       <div class="actions">
         <span id="cacheInfo" class="muted"></span>

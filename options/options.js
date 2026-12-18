@@ -100,8 +100,40 @@ $('listModels').addEventListener('click', async () => {
 
 async function refreshCache() {
   const r = await chrome.runtime.sendMessage({ type: 'cacheStats' });
-  if (r && !r.error) $('cacheInfo').textContent = `${r.videos} bản dịch đã lưu · ${(r.bytes / 1024 / 1024).toFixed(2)} MB`;
+  if (r && !r.error)
+    $('cacheInfo').textContent =
+      `${r.videos} video dịch bằng API · ${r.imported || 0} video nạp từ file · ${(r.bytes / 1024 / 1024).toFixed(2)} MB`;
 }
+
+$('bulkImport').addEventListener('change', async () => {
+  const files = [...$('bulkImport').files];
+  $('bulkImport').value = '';
+  const list = $('importResult');
+  list.replaceChildren();
+  const add = (text, ok) => {
+    const li = document.createElement('li');
+    li.textContent = text;
+    li.className = ok ? 'ok' : 'err';
+    list.append(li);
+  };
+  const batch = {};
+  for (const f of files) {
+    const id = Y.extractVideoId(f.name);
+    if (!id) {
+      add(`${f.name}: không tìm thấy ID video trong tên file — bỏ qua`, false);
+      continue;
+    }
+    const items = Y.importItems(await f.text());
+    if (!items.length) {
+      add(`${f.name}: không đọc được phụ đề có mốc thời gian — bỏ qua`, false);
+      continue;
+    }
+    batch['imp:' + id] = { name: f.name, items, updated: Date.now() };
+    add(`${f.name} → video ${id}: ${items.length} câu`, true);
+  }
+  if (Object.keys(batch).length) await chrome.storage.local.set(batch);
+  refreshCache();
+});
 $('clearAll').addEventListener('click', async () => {
   if (!confirm('Xóa toàn bộ bản dịch đã lưu?')) return;
   await chrome.runtime.sendMessage({ type: 'clearCache' });

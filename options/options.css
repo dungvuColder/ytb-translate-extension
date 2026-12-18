@@ -183,3 +183,12 @@ kbd {
     grid-template-columns: 1fr;
   }
 }
+
+.result-list {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.result-list:empty {
+  display: none;
+}

@@ -323,16 +323,20 @@ async function testConnection(s) {
 
 async function clearCache(videoId) {
   const all = await chrome.storage.local.get(null);
-  const keys = Object.keys(all).filter((k) => k.startsWith('tr:' + (videoId ? videoId + ':' : '')));
+  // xóa theo video: chỉ bản dịch bằng API; xóa tất cả: cả bản dịch đã nạp từ file
+  const keys = Object.keys(all).filter((k) =>
+    videoId ? k.startsWith('tr:' + videoId + ':') : k.startsWith('tr:') || k.startsWith('imp:')
+  );
   await chrome.storage.local.remove(keys);
   return { removed: keys.length };
 }
 
 async function cacheStats() {
   const all = await chrome.storage.local.get(null);
-  const keys = Object.keys(all).filter((k) => k.startsWith('tr:'));
+  const keys = Object.keys(all).filter((k) => k.startsWith('tr:') || k.startsWith('imp:'));
   const bytes = keys.reduce((n, k) => n + JSON.stringify(all[k]).length, 0);
-  return { videos: keys.length, bytes };
+  const imported = keys.filter((k) => k.startsWith('imp:')).length;
+  return { videos: keys.length - imported, imported, bytes };
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, send) => {
