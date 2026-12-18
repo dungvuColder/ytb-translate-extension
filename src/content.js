@@ -14,6 +14,7 @@
     closePort();
     ui.panel?.remove();
     ui.overlay?.remove();
+    ui.oNote?.remove();
     document.documentElement.classList.remove('ytvi-hide-native');
   }
   // Dùng thuộc tính DOM (chung giữa các world) để biết bản nào là mới nhất.
@@ -453,7 +454,13 @@
       'div',
       { class: 'ytvi-row', onclick: () => seek(it.s) },
       h('span', { class: 'ytvi-time', text: Y.fmtTime(it.s) }),
-      h('div', { class: 'ytvi-txt' }, h('div', { class: 'ytvi-vi', text: it.vi || '' }), h('div', { class: 'ytvi-en', text: it.en }))
+      h(
+        'div',
+        { class: 'ytvi-txt' },
+        h('div', { class: 'ytvi-vi', text: it.vi || '' }),
+        h('div', { class: 'ytvi-en', text: it.en }),
+        it.note ? h('div', { class: 'ytvi-note', text: '💡 ' + it.note }) : null
+      )
     );
     return el;
   }
@@ -482,10 +489,12 @@
     }
     st.activeIdx = -1;
     applySearch();
+    applyStyle();
   }
   function applySearch() {
     const q = st.query.trim().toLowerCase();
-    for (const it of st.flat) it.el.hidden = !!q && !((it.vi || '') + ' ' + it.en).toLowerCase().includes(q);
+    for (const it of st.flat)
+      it.el.hidden = !!q && !((it.vi || '') + ' ' + it.en + ' ' + (it.note || '')).toLowerCase().includes(q);
   }
   function seek(t) {
     const v = video();
@@ -514,6 +523,7 @@
     st.activeIdx = k;
     const it = st.flat[k];
     showOverlayItem(it || null);
+    showNote(k);
     if (!it) return;
     it.el.classList.add('active');
     const following = Date.now() > st.userScrollUntil && !st.query;
@@ -532,6 +542,24 @@
     if (!v || !st.flat.length || !ui.overlay) return;
     const k = findIdx(v.currentTime);
     if (k !== st.activeIdx) setActive(k);
+  }
+
+  /* ---------------- giải thích ---------------- */
+  // Giải thích của câu đang phát; nếu câu này không có thì giữ giải thích của 1–3 câu ngay trước (để kịp đọc).
+  function noteFor(k) {
+    for (let j = k; j >= 0 && j > k - 4; j--) if (st.flat[j]?.note) return { it: st.flat[j], current: j === k };
+    return null;
+  }
+  function showNote(k) {
+    if (!ui.noteCard || k < 0) return; // khoảng lặng giữa hai câu: giữ nguyên
+    const n = noteFor(k);
+    ui.noteCard.classList.toggle('empty', !n);
+    ui.noteCard.classList.toggle('stale', !!n && !n.current);
+    ui.noteText.textContent = n ? n.it.note : 'Câu đang phát không có giải thích.';
+    ui.noteTime.textContent = n ? Y.fmtTime(n.it.s) : '';
+    ui.noteCard.onclick = n ? () => seek(n.it.s) : null;
+    ui.oNote.textContent = n ? n.it.note : '';
+    ui.oNote.classList.toggle('empty', !n);
   }
 
   /* ---------------- overlay trên video ---------------- */
@@ -580,6 +608,16 @@
     ui.oVi = h('div', { class: 'ytvi-o-vi' });
     ui.oEn = h('div', { class: 'ytvi-o-en' });
     ui.overlay = h('div', { class: 'ytvi-overlay empty', title: 'Kéo để đổi vị trí' }, h('div', { class: 'ytvi-box' }, ui.oVi, ui.oEn));
+    ui.oNote = h('div', { class: 'ytvi-onote empty' });
+    for (const ev of ['click', 'dblclick', 'mousedown']) ui.oNote.addEventListener(ev, (e) => e.stopPropagation());
+    ui.noteText = h('div', { class: 'ytvi-note-text' });
+    ui.noteTime = h('span', { class: 'ytvi-note-time' });
+    ui.noteCard = h(
+      'div',
+      { class: 'ytvi-note-card empty', title: 'Bấm để tua tới câu được giải thích' },
+      h('div', { class: 'ytvi-note-head' }, h('span', { text: '💡 Giải thích' }), ui.noteTime),
+      ui.noteText
+    );
     setupOverlayDrag();
 
     ui.status = h('span', { class: 'ytvi-status-text' });
@@ -592,6 +630,9 @@
     ui.menu = h(
       'div',
       { class: 'ytvi-menu', hidden: true },
+      btn('bigger', 'Chữ phụ đề lớn hơn (A+)'),
+      btn('smaller', 'Chữ phụ đề nhỏ hơn (A−)'),
+      btn('notes-video', 'Bật/tắt giải thích trên video'),
       btn('retranslate', 'Dịch lại đoạn đang xem'),
       btn('export-vi', 'Tải .srt tiếng Việt'),
       btn('export-bi', 'Tải .srt song ngữ'),
@@ -606,6 +647,7 @@
     ui.btnTranslate = btn('translate', 'Dịch', 'Dịch toàn bộ video', 'primary');
     ui.btnBi = btn('bilingual', 'EN', 'Hiện thêm câu tiếng Anh (Alt+B)');
     ui.btnOverlay = btn('overlay', 'CC', 'Hiện/ẩn phụ đề trên video (Alt+V)');
+    ui.btnNotes = btn('notes', '💡', 'Hiện/ẩn giải thích (Alt+N)');
     ui.panel = h(
       'div',
       { id: 'ytvi-panel' },
@@ -619,13 +661,13 @@
           ui.btnTranslate,
           ui.btnBi,
           ui.btnOverlay,
-          btn('smaller', 'A−', 'Chữ nhỏ hơn'),
-          btn('bigger', 'A+', 'Chữ lớn hơn'),
+          ui.btnNotes,
           btn('menu', '⋯', 'Thêm'),
           (ui.btnCollapse = btn('collapse', '▾', 'Thu gọn / mở rộng'))
         )
       ),
       h('div', { class: 'ytvi-status' }, ui.status, h('div', { class: 'ytvi-progress' }, ui.bar)),
+      ui.noteCard,
       ui.menu,
       h('div', { class: 'ytvi-body' }, ui.search, ui.list, ui.follow),
       ui.fileInput,
@@ -701,6 +743,7 @@
     if (dead || !ui.panel || !st.videoId) return;
     const p = playerEl();
     if (p && ui.overlay.parentElement !== p) p.append(ui.overlay);
+    if (p && ui.oNote.parentElement !== p) p.append(ui.oNote);
     const sec = $('#secondary-inner') || $('#secondary');
     if (sec && ui.panel.parentElement !== sec) {
       ui.panel.classList.remove('floating');
@@ -729,7 +772,16 @@
       ui.overlay.classList.toggle('bi', !!s.bilingual);
       ui.overlay.classList.toggle('en-above', s.enPosition === 'above');
     }
-    if (ui.panel) ui.panel.classList.toggle('collapsed', !!s.panelCollapsed);
+    if (ui.panel) {
+      ui.panel.classList.toggle('collapsed', !!s.panelCollapsed);
+      ui.panel.classList.toggle('notes-off', !s.showNotes);
+      // chỉ hiện thẻ giải thích khi video đang xem có ít nhất một câu được giải thích
+      ui.panel.classList.toggle('has-notes', st.flat.some((it) => it.note));
+    }
+    if (ui.oNote) {
+      ui.oNote.classList.toggle('hidden', !(s.showNotes && s.notesOnVideo));
+      ui.oNote.style.setProperty('--ytvi-scale', s.fontScale);
+    }
     const hide = s.showOverlay && s.hideNative && st.cues.length > 0 && !!st.videoId;
     document.documentElement.classList.toggle('ytvi-hide-native', hide);
   }
@@ -744,6 +796,7 @@
     ui.btnTranslate.classList.toggle('stop', st.translating);
     ui.btnBi.classList.toggle('on', !!s.bilingual);
     ui.btnOverlay.classList.toggle('on', !!s.showOverlay);
+    ui.btnNotes.classList.toggle('on', !!s.showNotes);
     ui.btnCollapse.textContent = s.panelCollapsed ? '▸' : '▾';
   }
   function setStatus(text, isErr) {
@@ -787,6 +840,12 @@
         break;
       case 'bigger':
         patchSettings({ fontScale: Math.min(2.2, Math.round((s.fontScale + 0.1) * 10) / 10) });
+        break;
+      case 'notes':
+        patchSettings({ showNotes: !s.showNotes });
+        break;
+      case 'notes-video':
+        patchSettings({ notesOnVideo: !s.notesOnVideo, showNotes: true });
         break;
       case 'collapse':
         patchSettings({ panelCollapsed: !s.panelCollapsed });
@@ -861,6 +920,7 @@
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       if (e.code === 'KeyV') patchSettings({ showOverlay: !st.settings.showOverlay });
       else if (e.code === 'KeyB') patchSettings({ bilingual: !st.settings.bilingual });
+      else if (e.code === 'KeyN') patchSettings({ showNotes: !st.settings.showNotes });
       else return;
       e.preventDefault();
       e.stopPropagation();
@@ -886,6 +946,7 @@
       st.flat = [];
       ui.panel?.remove();
       ui.overlay?.remove();
+      ui.oNote?.remove();
       applyStyle();
     }
   }

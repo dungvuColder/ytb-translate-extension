@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const TEXT = ['baseUrl', 'apiKey', 'model', 'courseContext', 'glossary', 'extraInstructions', 'autoKeywords', 'sourceLang', 'temperature'];
 const SELECT = ['preset', 'api', 'reasoningEffort', 'enPosition'];
 const NUM = ['chunkSize', 'concurrency', 'maxMerge', 'fontScale', 'bgOpacity'];
-const CHECK = ['jsonMode', 'showOverlay', 'hideNative', 'bilingual'];
+const CHECK = ['jsonMode', 'showOverlay', 'hideNative', 'bilingual', 'explain', 'showNotes', 'notesOnVideo'];
 
 let current = { ...Y.DEFAULT_SETTINGS };
 

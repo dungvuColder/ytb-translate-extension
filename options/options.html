@@ -73,6 +73,7 @@
         <textarea id="glossary" rows="12" spellcheck="false"></textarea>
       </label>
       <div class="actions"><button type="button" id="resetGlossary" class="ghost">Khôi phục bảng thuật ngữ mặc định</button></div>
+      <label class="check"><input id="explain" type="checkbox"> Khi dịch bằng API, nhờ model viết thêm giải thích cho câu có thuật ngữ/khái niệm (tốn thêm khoảng 20–30% token)</label>
       <label>Yêu cầu thêm cho người dịch (tùy chọn)
         <textarea id="extraInstructions" rows="2" placeholder="vd. Xưng 'chúng ta'; giữ nguyên tên biến trong code."></textarea>
       </label>
@@ -102,6 +103,8 @@
         <label class="check"><input id="showOverlay" type="checkbox"> Hiện phụ đề tiếng Việt trên video</label>
         <label class="check"><input id="hideNative" type="checkbox"> Ẩn phụ đề gốc của YouTube</label>
         <label class="check"><input id="bilingual" type="checkbox"> Song ngữ (thêm câu tiếng Anh)</label>
+        <label class="check"><input id="showNotes" type="checkbox"> Hiện giải thích (💡) trong panel</label>
+        <label class="check"><input id="notesOnVideo" type="checkbox"> Hiện giải thích ngay trên video (góc phải)</label>
         <label>Vị trí câu tiếng Anh
           <select id="enPosition"><option value="below">Dưới câu tiếng Việt</option><option value="above">Trên câu tiếng Việt</option></select>
         </label>
@@ -112,7 +115,7 @@
           <input id="bgOpacity" type="range" min="0" max="1" step="0.05">
         </label>
       </div>
-      <p class="muted small">Trên video: kéo khung phụ đề để đổi vị trí; rê chuột vào để xem câu gốc. Phím tắt: <kbd>Alt</kbd>+<kbd>V</kbd> bật/tắt phụ đề, <kbd>Alt</kbd>+<kbd>B</kbd> bật/tắt song ngữ.</p>
+      <p class="muted small">Trên video: kéo khung phụ đề để đổi vị trí; rê chuột vào để xem câu gốc. Phím tắt: <kbd>Alt</kbd>+<kbd>V</kbd> bật/tắt phụ đề, <kbd>Alt</kbd>+<kbd>B</kbd> bật/tắt song ngữ, <kbd>Alt</kbd>+<kbd>N</kbd> bật/tắt giải thích.</p>
     </section>
 
     <section>

@@ -312,3 +312,84 @@ html.ytvi-hide-native #movie_player .ytp-caption-window-container {
 .ytvi-follow[hidden] {
   display: none;
 }
+
+/* ---------- giải thích ---------- */
+.ytvi-note-card {
+  display: none;
+  margin: 0 12px 8px;
+  padding: 8px 10px;
+  min-height: 58px;
+  max-height: 30%;
+  overflow-y: auto;
+  flex: none;
+  border-radius: 10px;
+  background: rgba(255, 196, 0, 0.12);
+  border: 1px solid rgba(255, 196, 0, 0.35);
+  cursor: pointer;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+#ytvi-panel.has-notes:not(.notes-off):not(.collapsed) .ytvi-note-card {
+  display: block;
+}
+.ytvi-note-card.empty {
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--line);
+  cursor: default;
+}
+.ytvi-note-card.empty .ytvi-note-text {
+  color: var(--fg2);
+}
+.ytvi-note-card.stale .ytvi-note-text {
+  opacity: 0.75;
+}
+.ytvi-note-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg2);
+}
+.ytvi-note-time {
+  color: var(--accent);
+  font-weight: 500;
+}
+.ytvi-note {
+  margin-top: 5px;
+  padding: 5px 8px;
+  border-left: 3px solid rgba(255, 196, 0, 0.7);
+  border-radius: 4px;
+  background: rgba(255, 196, 0, 0.08);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--fg);
+}
+#ytvi-panel.notes-off .ytvi-note {
+  display: none;
+}
+.ytvi-onote {
+  --ytvi-scale: 1;
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 61;
+  max-width: min(42%, 520px);
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(20, 20, 20, 0.82);
+  border-left: 3px solid #ffc400;
+  color: #f1f1f1;
+  font-family: 'Be Vietnam Pro', Roboto, 'Segoe UI', Arial, sans-serif;
+  font-size: calc(14px * var(--ytvi-scale));
+  line-height: 1.45;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
+}
+.ytvi-onote::before {
+  content: '💡 ';
+}
+.ytvi-onote.hidden,
+.ytvi-onote.empty {
+  display: none;
+}
