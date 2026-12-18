@@ -17,7 +17,7 @@ Extension Chrome dịch phụ đề YouTube sang tiếng Việt bằng LLM. Nó 
 - **Bảng transcript bên phải video.** Câu đang phát được tô sáng và bảng tự cuộn theo. Bấm vào câu bất kỳ để tua tới đó. Có ô tìm kiếm EN/VI. Nếu bạn tự cuộn, bảng hiện nút “↓ Về câu đang phát”.
 - **Dịch dần.** Extension dịch đoạn đang xem trước. Đoạn nào chưa dịch xong thì tạm hiện câu gốc.
 - **Lưu bản dịch.** Bản dịch được lưu lại, nên lần sau mở video thì có ngay và không tốn thêm request.
-- **Xuất `.srt`** (chỉ tiếng Việt hoặc song ngữ), mở file `.srt`/`.vtt` có sẵn, và dịch lại đoạn đang xem.
+- **Xuất `.srt`** (chỉ tiếng Việt hoặc song ngữ), **nạp bản dịch tự làm** (`.srt`/`.vtt`/`.json`, xem bên dưới), và dịch lại đoạn đang xem.
 - **Phím tắt:** `Alt+V` bật/tắt phụ đề, `Alt+B` bật/tắt song ngữ.
 
 ## Cài đặt
@@ -31,6 +31,36 @@ Extension Chrome dịch phụ đề YouTube sang tiếng Việt bằng LLM. Nó 
 5. Mở một video bài giảng. Bảng **Vietsub** hiện bên phải video. Bấm **Dịch**, hoặc để extension tự dịch nếu tiêu đề có “CS329Z”.
 
 Edge, Brave, Cốc Cốc và Arc cũng dùng được, vì đều chạy trên Chromium bản 111 trở lên.
+
+## Dịch trước bằng script riêng rồi nạp vào (không tốn API của extension)
+
+Cách này hợp khi bạn muốn dịch cả khóa bằng script, chatbot hay model của riêng mình, rồi chỉ dùng extension để xem.
+
+**1. Lấy phụ đề gốc**, có hai cách:
+- Từng video: trong panel chọn **⋯ → Tải phụ đề gốc (.srt) để tự dịch**. File tải về đã có sẵn ID video trong tên.
+- Cả playlist, dùng [yt-dlp](https://github.com/yt-dlp/yt-dlp):
+  ```bash
+  yt-dlp --skip-download --write-subs --write-auto-subs --sub-langs en --convert-subs srt \
+         -o "%(title)s [%(id)s].%(ext)s" "<link playlist CS329Z>"
+  ```
+
+**2. Dịch bằng script của bạn.** Bắt buộc giữ nguyên số thứ tự và mốc thời gian, chỉ thay phần chữ. Extension đọc được các dạng sau:
+
+| Định dạng | Nội dung |
+|---|---|
+| `.srt` / `.vtt` chỉ tiếng Việt | câu tiếng Anh được ghép lại tự động từ phụ đề gốc theo thời gian |
+| `.srt` / `.vtt` song ngữ | mỗi khối: các dòng tiếng Việt trước, dòng tiếng Anh sau |
+| `.json` | `[{"start": 12.3, "end": 15.0, "vi": "...", "en": "..."}]`; cũng nhận `s/e`, `text`, thời gian dạng `"00:00:12,300"` |
+
+Đặt tên file có ID video, ví dụ `Lecture 3 [dQw4w9WgXcQ].vi.srt` hoặc `dQw4w9WgXcQ.vi.srt`.
+
+Gợi ý prompt cho script: *"Dịch file SRT bài giảng sau sang tiếng Việt. Giữ nguyên số thứ tự và mốc thời gian, mỗi khối chỉ thay phần chữ. Thuật ngữ theo bảng: … (dán bảng thuật ngữ trong Cài đặt). Chỉ trả về nội dung SRT."* Nên gửi khoảng 100–150 khối mỗi lần để model không bỏ sót.
+
+**3. Nạp vào extension:**
+- Một video: mở video, chọn **⋯ → Nạp bản dịch có sẵn**.
+- Nhiều video: vào **Cài đặt → Nạp bản dịch có sẵn**, rồi chọn cùng lúc nhiều file.
+
+Mở video là bản dịch hiện ngay, overlay, transcript và tìm kiếm chạy như bình thường, không gọi API. Bản đã nạp được ưu tiên hơn bản dịch bằng API. Muốn quay lại dịch bằng API thì chọn **⋯ → Bỏ bản dịch đã nạp**.
 
 ## Cách lấy phụ đề gốc
 
